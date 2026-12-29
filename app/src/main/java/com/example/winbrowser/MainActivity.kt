@@ -1713,14 +1713,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        WebView.resumeTimers()
+        currentWebView?.resumeTimers()
         tabs.forEach { it.webView.onResume() }
     }
 
     override fun onPause() {
         if (!backgroundPlaybackEnabled) {
             tabs.forEach { it.webView.onPause() }
-            WebView.pauseTimers()
+            currentWebView?.pauseTimers()
         }
         super.onPause()
     }
