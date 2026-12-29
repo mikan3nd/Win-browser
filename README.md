@@ -3,9 +3,9 @@
 - App name: WinBrowser
 - Developer: mikan3nd
 - Android application ID: `com.mikan3nd.winbrowser`
-- Build: GitHub Actions (`:app:assembleDebug`)
+- Build: GitHub Actions (`:app:assembleRelease`)
 
-WinBrowser is an Android WebView-based browser project. Debug APKs are signed automatically with the Android debug signing configuration during CI builds. No custom signing keystore or certificate is configured.
+WinBrowser is an Android WebView-based browser project. Release APKs are signed with the project's custom PKCS#12 keystore using GitHub Actions Secrets. Keystore material and passwords are not stored in the repository.
 ## screen shot
 
 | pixel11(emulator) - 1 | pixel11(emulator) - 2 |
@@ -34,5 +34,5 @@ WinBrowser is an Android WebView-based browser project. Debug APKs are signed au
 ## Build
 
 ```bash
-./gradlew --no-daemon assembleDebug
+./gradlew --no-daemon assembleRelease
 ```
