@@ -15,6 +15,9 @@ WinBrowser is an Android WebView-based browser project. Debug APKs are signed au
 ## Browser features
 
 - Desktop mode builds a Windows Chrome-compatible user agent from the Chromium version installed on the device instead of using a stale, hard-coded version.
+- Choose Windows, macOS, or Linux desktop OS profiles; the User-Agent OS token and `navigator.platform` follow the selected profile while retaining the installed WebView Chromium version.
+- Select a desktop, gaming PC, MacBook Pro, or Linux server hardware profile, or enter custom CPU cores, RAM, and GPU values for JavaScript hardware and WebGL reporting.
+- Optional background playback keeps WebView timers active and uses an ongoing media-playback foreground service with a notification while the app is in the background.
 - Links opened in a new window are kept in the app as tabs. Long-press an HTTP(S) link to open it in a new tab or copy its URL.
 - On relaunch, the browser reopens up to eight tabs from their saved URLs and restores the selected tab. Up to ten recently closed tabs can be reopened during the current session.
 - Tab overview and close-all actions are available from the organized browser menu.
@@ -31,5 +34,5 @@ WinBrowser is an Android WebView-based browser project. Debug APKs are signed au
 ## Build
 
 ```bash
-gradle --no-daemon :app:assembleDebug
+./gradlew --no-daemon assembleDebug
 ```

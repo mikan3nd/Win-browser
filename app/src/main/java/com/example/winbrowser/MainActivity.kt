@@ -1,6 +1,7 @@
 package com.mikan3nd.winbrowser
 
 import android.annotation.SuppressLint
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DownloadManager
@@ -8,6 +9,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
@@ -53,6 +55,16 @@ class MainActivity : Activity() {
         private const val MAX_RECENTLY_CLOSED_TABS = 10
         private val SEARCH_ENGINES = listOf("Google", "Bing", "DuckDuckGo", "Yahoo! JAPAN")
         private val SEARCH_ENGINE_IDS = listOf("google", "bing", "duckduckgo", "yahoo")
+        private val OS_PROFILE_IDS = listOf("windows", "macos", "linux")
+        private val OS_PROFILE_NAMES = listOf("Windows (x64)", "macOS (Apple Silicon / Intel)", "Linux (x86_64)")
+        private val HARDWARE_PRESET_IDS = listOf("desktop", "gaming", "macbook", "server", "custom")
+        private val HARDWARE_PRESET_NAMES = listOf(
+            "標準デスクトップ (8コア / 16GB / Intel Iris Xe)",
+            "ハイエンドゲーミングPC (16コア / 32GB / NVIDIA GeForce RTX 4090)",
+            "MacBook Pro (12コア / 32GB / Apple M3 Pro)",
+            "Linux サーバー機 (64コア / 128GB / NVIDIA A100)",
+            "カスタム"
+        )
     }
 
     private data class BrowserTab(
@@ -63,6 +75,8 @@ class MainActivity : Activity() {
     )
 
     private data class ClosedTab(val url: String, val title: String, val isNewTab: Boolean)
+
+    private data class HardwarePreset(val cpuCores: Int, val ramGb: Int, val gpuName: String)
 
     private lateinit var root: FrameLayout
     private lateinit var appLayout: LinearLayout
@@ -86,6 +100,12 @@ class MainActivity : Activity() {
     private var fullscreen = false
     private var searchEngine = "google"
     private var defaultTextZoom = 100
+    private var osProfile = "windows"
+    private var hardwarePreset = "desktop"
+    private var hardwareCpuCores = 8
+    private var hardwareRamGb = 16
+    private var hardwareGpuName = "Intel Iris Xe"
+    private var backgroundPlaybackEnabled = false
 
     private val prefs by lazy {
         getSharedPreferences("winbrowser_settings", Context.MODE_PRIVATE)
@@ -102,6 +122,15 @@ class MainActivity : Activity() {
         searchEngine = prefs.getString("search_engine", "google")
             ?.takeIf { it in SEARCH_ENGINE_IDS } ?: "google"
         defaultTextZoom = prefs.getInt("text_zoom", 100).coerceIn(60, 200)
+        osProfile = prefs.getString("os_profile", "windows")
+            ?.takeIf { it in OS_PROFILE_IDS } ?: "windows"
+        hardwarePreset = prefs.getString("hardware_preset", "desktop")
+            ?.takeIf { it in HARDWARE_PRESET_IDS } ?: "desktop"
+        hardwareCpuCores = prefs.getInt("hardware_cpu_cores", 8).coerceIn(1, 256)
+        hardwareRamGb = prefs.getInt("hardware_ram_gb", 16).coerceIn(1, 1024)
+        hardwareGpuName = prefs.getString("hardware_gpu_name", "Intel Iris Xe")
+            ?.takeIf { it.isNotBlank() } ?: "Intel Iris Xe"
+        backgroundPlaybackEnabled = prefs.getBoolean("background_playback", false)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         try {
             buildInterface()
@@ -320,7 +349,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun openNewTab(url: String) {
         val view = try {
-            WebView(this)
+            PlaybackWebView(this) { backgroundPlaybackEnabled }
         } catch (error: Throwable) {
             showStartupError(error)
             return
@@ -549,7 +578,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView(view: WebView) {
         view.settings.apply {
-            userAgentString = if (windowsUA) buildWindowsUserAgent()
+            userAgentString = if (windowsUA) buildProfileUserAgent()
                 else WebSettings.getDefaultUserAgent(this@MainActivity)
             javaScriptEnabled = javascriptEnabled
             textZoom = defaultTextZoom
@@ -584,6 +613,7 @@ class MainActivity : Activity() {
             override fun onPageStarted(
                 view: WebView, url: String, favicon: android.graphics.Bitmap?
             ) {
+                if (javascriptEnabled) injectBrowserProperties(view)
                 updateTab(view, url, view.title)
                 if (view == currentWebView) {
                     addressBar.setText(if (tabs.firstOrNull { it.webView == view }?.isNewTab == true) "" else url)
@@ -597,7 +627,7 @@ class MainActivity : Activity() {
                     addressBar.setText(if (tabs.firstOrNull { it.webView == view }?.isNewTab == true) "" else url)
                     progressBar.visibility = View.GONE
                 }
-                if (javascriptEnabled && windowsUA) injectWindowsProperties(view)
+                if (javascriptEnabled) injectBrowserProperties(view)
                 if (tabs.firstOrNull { it.webView == view }?.isNewTab != true && !url.contains("winbrowser.local")) {
                     addHistory(view.title ?: url, url)
                 }
@@ -644,7 +674,7 @@ class MainActivity : Activity() {
             ): Boolean {
                 if (!isUserGesture || resultMsg == null) return false
                 val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
-                val popup = WebView(this@MainActivity)
+                val popup = PlaybackWebView(this@MainActivity) { backgroundPlaybackEnabled }
                 configureWebView(popup)
                 tabs.add(BrowserTab(popup, title = "新しいタブ", url = ""))
                 switchToTab(tabs.lastIndex)
@@ -924,7 +954,7 @@ class MainActivity : Activity() {
     private fun applySettings() {
         tabs.forEach { tab ->
             tab.webView.settings.apply {
-                userAgentString = if (windowsUA) buildWindowsUserAgent()
+                userAgentString = if (windowsUA) buildProfileUserAgent()
                     else WebSettings.getDefaultUserAgent(this@MainActivity)
                 javaScriptEnabled = javascriptEnabled
                 useWideViewPort = desktopMode
@@ -937,11 +967,16 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun buildWindowsUserAgent(): String {
+    private fun buildProfileUserAgent(): String {
         val actual = WebSettings.getDefaultUserAgent(this)
+        val osToken = when (osProfile) {
+            "macos" -> "Macintosh; Intel Mac OS X 10_15_7"
+            "linux" -> "X11; Linux x86_64"
+            else -> "Windows NT 10.0; Win64; x64"
+        }
         return actual.replaceFirst(
             Regex("^Mozilla/5\\.0 \\([^)]*\\)"),
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+            "Mozilla/5.0 ($osToken)"
         ).replace("Version/4.0 ", "").replace(" Mobile", "")
     }
 
@@ -953,19 +988,56 @@ class MainActivity : Activity() {
             .putBoolean("cookies", cookiesEnabled)
             .putString("search_engine", searchEngine)
             .putInt("text_zoom", defaultTextZoom)
+            .putString("os_profile", osProfile)
+            .putString("hardware_preset", hardwarePreset)
+            .putInt("hardware_cpu_cores", hardwareCpuCores)
+            .putInt("hardware_ram_gb", hardwareRamGb)
+            .putString("hardware_gpu_name", hardwareGpuName)
+            .putBoolean("background_playback", backgroundPlaybackEnabled)
             .apply()
     }
 
-    private fun injectWindowsProperties(view: WebView) {
+    private fun injectBrowserProperties(view: WebView) {
+        val platform = when (osProfile) {
+            "macos" -> "MacIntel"
+            "linux" -> "Linux x86_64"
+            else -> "Win32"
+        }
+        val gpu = hardwareGpuName
+        val vendor = when {
+            gpu.contains("nvidia", ignoreCase = true) -> "NVIDIA Corporation"
+            gpu.contains("apple", ignoreCase = true) -> "Apple Inc."
+            gpu.contains("intel", ignoreCase = true) -> "Intel Inc."
+            else -> "Google Inc."
+        }
         val js = """
             (() => {
               try {
-                Object.defineProperty(Navigator.prototype, 'platform', {
-                  get: () => 'Win32', configurable: true
+                const defineGetter = (object, name, value) => Object.defineProperty(object, name, {
+                  get: () => value, configurable: true
                 });
-                Object.defineProperty(Navigator.prototype, 'maxTouchPoints', {
-                  get: () => 0, configurable: true
-                });
+                defineGetter(Navigator.prototype, 'platform', ${JSONObject.quote(platform)});
+                defineGetter(Navigator.prototype, 'hardwareConcurrency', $hardwareCpuCores);
+                defineGetter(Navigator.prototype, 'deviceMemory', $hardwareRamGb);
+                const gpuVendor = ${JSONObject.quote(vendor)};
+                const gpuRenderer = ${JSONObject.quote(gpu)};
+                const hookWebGL = (prototype) => {
+                  if (!prototype || !prototype.getParameter || prototype.__winBrowserHooked) return;
+                  const original = prototype.getParameter;
+                  prototype.getParameter = function(parameter) {
+                    if (parameter === 37445) return gpuVendor;
+                    if (parameter === 37446) return gpuRenderer;
+                    return original.call(this, parameter);
+                  };
+                  Object.defineProperty(prototype, '__winBrowserHooked', { value: true });
+                };
+                hookWebGL(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
+                hookWebGL(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);
+                if (${backgroundPlaybackEnabled}) {
+                  defineGetter(Document.prototype, 'hidden', false);
+                  defineGetter(Document.prototype, 'visibilityState', 'visible');
+                  document.addEventListener('visibilitychange', (event) => event.stopImmediatePropagation(), true);
+                }
               } catch (e) {}
             })();
         """.trimIndent()
@@ -1254,6 +1326,157 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun showDeviceSettingsDialog() {
+        val osName = OS_PROFILE_NAMES[OS_PROFILE_IDS.indexOf(osProfile).coerceAtLeast(0)]
+        val hardwareName = if (hardwarePreset == "custom") {
+            "カスタム (${hardwareCpuCores}コア / ${hardwareRamGb}GB / $hardwareGpuName)"
+        } else HARDWARE_PRESET_NAMES[HARDWARE_PRESET_IDS.indexOf(hardwarePreset).coerceAtLeast(0)]
+        lateinit var dialog: AlertDialog
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), dp(4))
+        }
+        fun addSettingButton(label: String, action: () -> Unit) {
+            controls.addView(Button(this).apply {
+                text = label
+                isAllCaps = false
+                setOnClickListener { dialog.dismiss(); action() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+        }
+        addSettingButton("OSプロファイル: $osName") { showOsProfileDialog() }
+        addSettingButton("ハードウェア: $hardwareName") { showHardwarePresetDialog() }
+        addSettingButton("カスタム値を入力") { showCustomHardwareDialog() }
+        controls.addView(android.widget.Switch(this).apply {
+            text = "バックグラウンド再生"
+            isChecked = backgroundPlaybackEnabled
+            setOnCheckedChangeListener { _, checked -> setBackgroundPlaybackEnabled(checked) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+        dialog = AlertDialog.Builder(this)
+            .setTitle("OS・デバイスプロファイル")
+            .setView(controls)
+            .setNegativeButton("閉じる", null)
+            .create()
+        dialog.show()
+    }
+
+    private fun showOsProfileDialog() {
+        val selected = OS_PROFILE_IDS.indexOf(osProfile).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("OSプロファイル")
+            .setSingleChoiceItems(OS_PROFILE_NAMES.toTypedArray(), selected) { dialog, which ->
+                osProfile = OS_PROFILE_IDS[which]
+                saveSettings()
+                applySettings()
+                tabs.forEach { it.webView.reload() }
+                dialog.dismiss()
+                toast("OSプロファイル: ${OS_PROFILE_NAMES[which]}")
+            }
+            .setNegativeButton("キャンセル", null)
+            .show()
+    }
+
+    private fun showHardwarePresetDialog() {
+        val selected = HARDWARE_PRESET_IDS.indexOf(hardwarePreset).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("ハードウェア偽装プリセット")
+            .setSingleChoiceItems(HARDWARE_PRESET_NAMES.toTypedArray(), selected) { dialog, which ->
+                val id = HARDWARE_PRESET_IDS[which]
+                if (id == "custom") {
+                    dialog.dismiss()
+                    showCustomHardwareDialog()
+                } else {
+                    val preset = when (id) {
+                        "gaming" -> HardwarePreset(16, 32, "NVIDIA GeForce RTX 4090")
+                        "macbook" -> HardwarePreset(12, 32, "Apple M3 Pro")
+                        "server" -> HardwarePreset(64, 128, "NVIDIA A100")
+                        else -> HardwarePreset(8, 16, "Intel Iris Xe")
+                    }
+                    hardwarePreset = id
+                    hardwareCpuCores = preset.cpuCores
+                    hardwareRamGb = preset.ramGb
+                    hardwareGpuName = preset.gpuName
+                    saveSettings()
+                    tabs.forEach { it.webView.reload() }
+                    dialog.dismiss()
+                    toast("ハードウェア偽装を更新しました")
+                }
+            }
+            .setNegativeButton("キャンセル", null)
+            .show()
+    }
+
+    private fun showCustomHardwareDialog() {
+        val cpuInput = EditText(this).apply {
+            hint = "CPUコア数 (1〜256)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(hardwareCpuCores.toString())
+        }
+        val ramInput = EditText(this).apply {
+            hint = "RAM容量 GB (1〜1024)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(hardwareRamGb.toString())
+        }
+        val gpuInput = EditText(this).apply {
+            hint = "GPU名"
+            setSingleLine(true)
+            setText(hardwareGpuName)
+        }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(cpuInput)
+            addView(ramInput)
+            addView(gpuInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("カスタムハードウェア")
+            .setView(fields)
+            .setPositiveButton("保存") { _, _ ->
+                val cores = cpuInput.text.toString().toIntOrNull()
+                val ram = ramInput.text.toString().toIntOrNull()
+                val gpu = gpuInput.text.toString().trim()
+                if (cores == null || ram == null || cores !in 1..256 || ram !in 1..1024 || gpu.isBlank()) {
+                    toast("CPUは1〜256、RAMは1〜1024、GPU名は必須です")
+                    return@setPositiveButton
+                }
+                hardwarePreset = "custom"
+                hardwareCpuCores = cores
+                hardwareRamGb = ram
+                hardwareGpuName = gpu.take(100)
+                saveSettings()
+                tabs.forEach { it.webView.reload() }
+                toast("カスタム値を保存しました")
+            }
+            .setNegativeButton("キャンセル", null)
+            .show()
+    }
+
+    private fun setBackgroundPlaybackEnabled(enabled: Boolean) {
+        backgroundPlaybackEnabled = enabled
+        saveSettings()
+        if (enabled) {
+            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 5202)
+            }
+        } else {
+            stopService(Intent(this, BackgroundPlaybackService::class.java))
+        }
+        tabs.forEach { it.webView.reload() }
+        toast("バックグラウンド再生: " + if (enabled) "ON" else "OFF")
+    }
+
+    private fun startBackgroundPlaybackService() {
+        if (!backgroundPlaybackEnabled) return
+        try {
+            val intent = Intent(this, BackgroundPlaybackService::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+        } catch (error: Exception) {
+            android.util.Log.e("WinBrowser", "Unable to start playback service", error)
+        }
+    }
+
     private fun showPrivacyMenu() {
         val items = arrayOf(
             "Cookieの許可: " + if (cookiesEnabled) "オン" else "オフ",
@@ -1288,7 +1511,7 @@ class MainActivity : Activity() {
         val items = arrayOf(
             "新しいタブ", "タブ一覧 (${tabs.size})", "最近閉じたタブ",
             "ブックマーク", "閲覧履歴", "ページ操作", "表示・ブラウザ設定",
-            "プライバシーとデータ", "ダウンロード一覧", "ホームページ",
+            "OS・デバイスプロファイル", "プライバシーとデータ", "ダウンロード一覧", "ホームページ",
             "すべてのタブを閉じる", "WinBrowserについて"
         )
         AlertDialog.Builder(this)
@@ -1302,11 +1525,12 @@ class MainActivity : Activity() {
                     4 -> showHistory()
                     5 -> showPageActionsMenu()
                     6 -> showBrowserSettingsMenu()
-                    7 -> showPrivacyMenu()
-                    8 -> openDownloads()
-                    9 -> currentWebView?.loadUrl(HOME_URL)
-                    10 -> confirmCloseAllTabs()
-                    11 -> AlertDialog.Builder(this)
+                    7 -> showDeviceSettingsDialog()
+                    8 -> showPrivacyMenu()
+                    9 -> openDownloads()
+                    10 -> currentWebView?.loadUrl(HOME_URL)
+                    11 -> confirmCloseAllTabs()
+                    12 -> AlertDialog.Builder(this)
                         .setTitle("WinBrowserについて")
                         .setMessage("WinBrowser\n開発者: mikan3nd\nパッケージ: com.mikan3nd.winbrowser")
                         .setPositiveButton("閉じる", null)
@@ -1482,9 +1706,29 @@ class MainActivity : Activity() {
         else super.onBackPressed()
     }
 
+    override fun onStart() {
+        super.onStart()
+        stopService(Intent(this, BackgroundPlaybackService::class.java))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        WebView.resumeTimers()
+        tabs.forEach { it.webView.onResume() }
+    }
+
+    override fun onPause() {
+        if (!backgroundPlaybackEnabled) {
+            tabs.forEach { it.webView.onPause() }
+            WebView.pauseTimers()
+        }
+        super.onPause()
+    }
+
     override fun onStop() {
         saveSession()
         super.onStop()
+        if (backgroundPlaybackEnabled) startBackgroundPlaybackService()
     }
 
     override fun onDestroy() {
