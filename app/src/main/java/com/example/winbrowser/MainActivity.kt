@@ -671,7 +671,7 @@ class MainActivity : Activity() {
             tabOverviewButton.text = "▢${tabs.size}\nタブ"
         }
         if (::addressRow.isInitialized && addressRow.childCount > 6) {
-            (addressRow.getChildAt(6) as? MaterialButton)?.text = tabs.size.toString()
+            (addressRow.getChildAt(3) as? MaterialButton)?.text = tabs.size.toString()
         }
     }
 
