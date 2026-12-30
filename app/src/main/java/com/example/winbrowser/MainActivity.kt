@@ -56,8 +56,8 @@ class MainActivity : Activity() {
         private const val MAX_RECENTLY_CLOSED_TABS = 10
         private val SEARCH_ENGINES = listOf("Google", "Bing", "DuckDuckGo", "Yahoo! JAPAN")
         private val SEARCH_ENGINE_IDS = listOf("google", "bing", "duckduckgo", "yahoo")
-        private val OS_PROFILE_IDS = listOf("windows")
-        private val OS_PROFILE_NAMES = listOf("Windows (x64)")
+        private val OS_PROFILE_IDS = listOf("windows", "macos", "linux")
+        private val OS_PROFILE_NAMES = listOf("Windows (x64)", "macOS (Intel)", "Linux (x86_64)")
         private val HARDWARE_PRESET_IDS = listOf("desktop", "gaming", "custom")
         private val HARDWARE_PRESET_NAMES = listOf(
             "標準デスクトップ (8コア / 16GB / Intel Iris Xe)",
@@ -223,13 +223,10 @@ class MainActivity : Activity() {
             setPadding(dp(5), dp(5), dp(5), dp(5))
             setBackgroundColor(android.graphics.Color.WHITE)
             addChromeAction(this, "⌂", "ホーム") { currentWebView?.loadUrl(HOME_URL) }
-            addChromeAction(this, "‹", "戻る") { currentWebView?.let { if (it.canGoBack()) it.goBack() } }
-            addChromeAction(this, "›", "進む") { currentWebView?.let { if (it.canGoForward()) it.goForward() } }
-            addView(addressBar, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                setMargins(dp(3), 0, dp(3), 0)
+            addView(addressBar, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                setMargins(dp(4), 0, dp(4), 0)
             })
-            addChromeAction(this, "★", "ブックマーク") { addBookmark() }
-            addChromeAction(this, "↻", "再読み込み") { currentWebView?.reload() }
+            addChromeAction(this, "+", "新しいタブ") { openNewTab(NEW_TAB_URL) }
             addChromeAction(this, tabs.size.toString(), "タブ一覧") { showTabsDialog() }
             addChromeAction(this, "⋮", "メニュー") { showMenu() }
             elevation = dp(2).toFloat()
@@ -293,7 +290,7 @@ class MainActivity : Activity() {
         appLayout.addView(toolbarScroll,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
         appLayout.addView(addressRow,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)))
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)))
         appLayout.addView(progressBar)
         appLayout.addView(settingsScroll)
         appLayout.addView(webContainer,
@@ -399,7 +396,7 @@ class MainActivity : Activity() {
             setTextColor(android.graphics.Color.rgb(60, 64, 67)); contentDescription = description
             setOnClickListener { action() }
         }
-        parent.addView(button, LinearLayout.LayoutParams(dp(32), dp(42)))
+        parent.addView(button, LinearLayout.LayoutParams(dp(46), dp(48)))
     }
     private fun addBottomAction(
         parent: LinearLayout,
@@ -410,7 +407,7 @@ class MainActivity : Activity() {
     ): MaterialButton {
         val button = MaterialButton(this).apply {
             text = symbol
-            textSize = 21f
+            textSize = 25f
             isAllCaps = false
             maxLines = 1
             includeFontPadding = false
@@ -427,7 +424,7 @@ class MainActivity : Activity() {
             insetBottom = 0
             minWidth = 0
             minimumWidth = 0
-            minHeight = dp(48)
+            minHeight = dp(54)
             setPadding(0, 0, 0, 0)
             contentDescription = description
             setOnClickListener { action() }
@@ -435,7 +432,7 @@ class MainActivity : Activity() {
         parent.addView(button, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
         ).apply {
-            setMargins(dp(1), 0, dp(1), 0)
+            setMargins(dp(3), dp(2), dp(3), dp(2))
         })
         return button
     }
@@ -1505,9 +1502,14 @@ class MainActivity : Activity() {
             }
             controls.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)).apply { bottomMargin = dp(10) })
         }
-        addProfileAction("▣", "Windows x64 OS偽装", "OS偽装: Windows (x64)") {
-            osProfile = "windows"; desktopUaEnabled = true; saveSettings(); applySettings(); tabs.forEach { it.webView.reload() }
-            toast("Windows (x64) プロファイルを適用しました")
+        addProfileAction("⊞", "Windows x64 OS偽装", (if (osProfile == "windows") "✓ " else "") + "Windows (x64)") {
+            applyOsProfile("windows")
+        }
+        addProfileAction("⌘", "macOS OS偽装", (if (osProfile == "macos") "✓ " else "") + "macOS (Intel)") {
+            applyOsProfile("macos")
+        }
+        addProfileAction("🐧", "Linux OS偽装", (if (osProfile == "linux") "✓ " else "") + "Linux (x86_64)") {
+            applyOsProfile("linux")
         }
         addProfileAction("▤", "ハードウェア設定", "ハードウェア: $hardwareName") { showHardwarePresetDialog() }
         addProfileAction("✎", "カスタム値を入力", "CPU・RAM・GPUをカスタマイズ") { showCustomHardwareDialog() }
@@ -1520,11 +1522,55 @@ class MainActivity : Activity() {
         dialog = AlertDialog.Builder(this).setTitle("OS・デバイスプロファイル").setView(controls).setNegativeButton("閉じる", null).create()
         dialog.show()
     }
-    private fun showOsProfileDialog() {
-        osProfile = "windows"; desktopUaEnabled = true; saveSettings(); applySettings()
+    private fun applyOsProfile(profile: String) {
+        if (profile !in OS_PROFILE_IDS) return
+        osProfile = profile
+        desktopUaEnabled = true
+        saveSettings()
+        applySettings()
         tabs.forEach { it.webView.reload() }
-        toast("OS偽装は Windows (x64) に固定されています")
+        toast("${OS_PROFILE_NAMES[OS_PROFILE_IDS.indexOf(profile)]} を適用しました")
     }
+
+    private fun showOsProfileDialog() {
+        val dialogLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(8))
+        }
+        OS_PROFILE_IDS.forEachIndexed { index, profile ->
+            val button = MaterialButton(this).apply {
+                text = (if (osProfile == profile) "✓  " else "") + OS_PROFILE_NAMES[index]
+                textSize = 16f
+                isAllCaps = false
+                minHeight = dp(56)
+                insetTop = 0; insetBottom = 0
+                cornerRadius = dp(18)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(
+                    if (osProfile == profile) android.graphics.Color.rgb(225, 236, 252)
+                    else android.graphics.Color.rgb(245, 247, 250)
+                )
+                setTextColor(android.graphics.Color.rgb(45, 55, 70))
+                setOnClickListener { applyOsProfile(profile); (it.parent as? View)?.let { _ -> } }
+            }
+            dialogLayout.addView(button, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
+            ).apply { bottomMargin = dp(10) })
+            button.setOnClickListener {
+                applyOsProfile(profile)
+                (dialogLayout.parent as? View)?.let { }
+            }
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("OS偽装").setView(dialogLayout)
+            .setNegativeButton("閉じる", null).create()
+        OS_PROFILE_IDS.forEachIndexed { index, profile ->
+            (dialogLayout.getChildAt(index) as? MaterialButton)?.setOnClickListener {
+                applyOsProfile(profile)
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
     private fun showHardwarePresetDialog() {
         val selected = HARDWARE_PRESET_IDS.indexOf(hardwarePreset).coerceAtLeast(0)
         AlertDialog.Builder(this)
