@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="WinBrowserTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <style name="WinBrowserTheme" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#3978E8</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#3978E8</item>
+        <item name="colorSurface">#FFFFFF</item>
         <item name="android:colorAccent">#3978E8</item>
         <item name="android:colorControlActivated">#3978E8</item>
         <item name="android:statusBarColor">#F6F8FC</item>

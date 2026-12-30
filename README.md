@@ -29,7 +29,12 @@ WinBrowser is an Android WebView-based browser project. Release APKs are signed 
 - Tabs closed individually or by the close-all action can be reopened from the recent-closed list (up to ten entries during the current session).
 - With a hardware keyboard, shortcuts include Ctrl+L/T/W/R/F/D/P/G, Ctrl+Shift+T/G, Ctrl+Plus/Minus/0, and Alt+Left/Right.
 - File upload requests use the website's accepted file types and multiple-selection setting. The Cookie preference also controls third-party cookies.
-- The native toolbar uses density-independent sizing, a blue-accent theme, larger search area, and modern touch feedback. The new-tab page includes a live clock, quick links, and dark-mode styling; on narrow screens the clock/date stack, while short landscape layouts reduce vertical spacing so content does not overlap.
+- Mobile controls are arranged in a thumb-reachable bottom bar for back, forward, home, new tab, tab overview, and menu actions. The address field stays wide, with reload and bookmark beside it; the desktop-style tab strip is reserved for wider screens.
+- The native toolbar uses density-independent sizing, a blue-accent Material 3 theme, and touch feedback. The new-tab page includes a live clock, quick links, and dark-mode styling; on narrow screens the clock/date stack, while short landscape layouts reduce vertical spacing so content does not overlap.
+
+## OSS credits
+
+- UI components: [Material Components for Android](https://github.com/material-components/material-components-android), version 1.12.0, by The Android Open Source Project and contributors. Licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The full license text is included in the app under **WinBrowser menu → WinBrowserについて → OSSライセンス** and in `app/src/main/res/raw/material_components_license.txt`.
 
 ## Build
 

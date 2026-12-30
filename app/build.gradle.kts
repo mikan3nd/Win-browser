@@ -9,8 +9,8 @@ android {
         applicationId = "com.mikan3nd.winbrowser"
         minSdk = 23
         targetSdk = 35
-        versionCode = 9
-        versionName = "3.6"
+        versionCode = 10
+        versionName = "3.7"
     }
     signingConfigs {
         create("release") {
@@ -33,4 +33,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+dependencies {
+    implementation("com.google.android.material:material:1.12.0")
 }

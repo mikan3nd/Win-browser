@@ -41,6 +41,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
+import com.google.android.material.button.MaterialButton
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -83,6 +84,10 @@ class MainActivity : Activity() {
     private lateinit var addressRow: LinearLayout
     private lateinit var toolbarScroll: HorizontalScrollView
     private lateinit var settingsScroll: HorizontalScrollView
+    private lateinit var bottomBar: LinearLayout
+    private lateinit var backButton: MaterialButton
+    private lateinit var forwardButton: MaterialButton
+    private lateinit var tabOverviewButton: MaterialButton
     private lateinit var addressBar: EditText
     private lateinit var progressBar: ProgressBar
     private lateinit var webContainer: FrameLayout
@@ -94,7 +99,7 @@ class MainActivity : Activity() {
     private var fullscreenView: View? = null
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
     private var desktopMode = true
-    private var windowsUA = true
+    private var desktopUaEnabled = true
     private var javascriptEnabled = true
     private var cookiesEnabled = true
     private var fullscreen = false
@@ -116,7 +121,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         desktopMode = prefs.getBoolean("desktop", true)
-        windowsUA = prefs.getBoolean("windows_ua", true)
+        desktopUaEnabled = prefs.getBoolean("windows_ua", true)
         javascriptEnabled = prefs.getBoolean("javascript", true)
         cookiesEnabled = prefs.getBoolean("cookies", true)
         searchEngine = prefs.getString("search_engine", "google")
@@ -219,14 +224,11 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(5), dp(5), dp(5), dp(5))
             setBackgroundColor(android.graphics.Color.WHITE)
-            addButton(this, "‹") {
-                currentWebView?.let { if (it.canGoBack()) it.goBack() }
-            }
             addView(addressBar, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
                 setMargins(dp(3), 0, dp(3), 0)
             })
             addButton(this, "↻") { currentWebView?.reload() }
-            addButton(this, "⋮") { showMenu() }
+            addButton(this, "★") { addBookmark() }
             elevation = dp(2).toFloat()
         }
 
@@ -258,6 +260,32 @@ class MainActivity : Activity() {
             addView(settings)
         }
 
+        bottomBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setBackgroundColor(android.graphics.Color.WHITE)
+            elevation = dp(6).toFloat()
+        }
+        backButton = addBottomAction(bottomBar, "戻る", "‹", "前のページへ戻る") {
+            currentWebView?.let { if (it.canGoBack()) it.goBack() }
+        }
+        forwardButton = addBottomAction(bottomBar, "進む", "›", "次のページへ進む") {
+            currentWebView?.let { if (it.canGoForward()) it.goForward() }
+        }
+        addBottomAction(bottomBar, "ホーム", "⌂", "ホームページを開く") {
+            currentWebView?.loadUrl(HOME_URL)
+        }
+        addBottomAction(bottomBar, "新規", "+", "新しいタブを開く") {
+            openNewTab(NEW_TAB_URL)
+        }
+        tabOverviewButton = addBottomAction(
+            bottomBar, "タブ", "▢${tabs.size}", "タブ一覧を開く"
+        ) { showTabsDialog() }
+        addBottomAction(bottomBar, "メニュー", "⋮", "ブラウザメニューを開く") {
+            showMenu()
+        }
+
         webContainer = FrameLayout(this)
         appLayout.addView(toolbarScroll,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
@@ -267,6 +295,8 @@ class MainActivity : Activity() {
         appLayout.addView(settingsScroll)
         appLayout.addView(webContainer,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        appLayout.addView(bottomBar,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)))
         root.addView(appLayout, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
@@ -296,8 +326,10 @@ class MainActivity : Activity() {
 
     private fun updateLayoutForOrientation(orientation: Int) {
         val landscape = orientation == Configuration.ORIENTATION_LANDSCAPE
+        val compactPhone = resources.configuration.screenWidthDp < 600
         addressRow.visibility = if (fullscreen) View.GONE else View.VISIBLE
-        toolbarScroll.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        toolbarScroll.visibility = if (fullscreen || compactPhone) View.GONE else View.VISIBLE
+        bottomBar.visibility = if (fullscreen) View.GONE else View.VISIBLE
         settingsScroll.visibility = View.GONE
         toolbarScroll.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(if (landscape) 36 else 42)
@@ -305,6 +337,18 @@ class MainActivity : Activity() {
         addressRow.setPadding(dp(6), dp(if (landscape) 2 else 5),
             dp(6), dp(if (landscape) 2 else 5))
         addressBar.textSize = if (landscape) 13f else 14f
+        bottomBar.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(if (landscape) 60 else 64)
+        )
+    }
+
+    private fun updateNavigationButtons() {
+        if (!::backButton.isInitialized || !::forwardButton.isInitialized) return
+        val view = currentWebView
+        backButton.isEnabled = view?.canGoBack() == true
+        forwardButton.isEnabled = view?.canGoForward() == true
+        backButton.alpha = if (backButton.isEnabled) 1f else 0.42f
+        forwardButton.alpha = if (forwardButton.isEnabled) 1f else 0.42f
     }
 
     private fun addButton(parent: LinearLayout, label: String, action: () -> Unit) {
@@ -341,6 +385,45 @@ class MainActivity : Activity() {
         parent.addView(button, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
         ))
+    }
+
+    private fun addBottomAction(
+        parent: LinearLayout,
+        label: String,
+        symbol: String,
+        description: String,
+        action: () -> Unit
+    ): MaterialButton {
+        val button = MaterialButton(this).apply {
+            text = "$symbol\n$label"
+            textSize = 10f
+            isAllCaps = false
+            maxLines = 2
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.rgb(52, 64, 82))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(
+                android.graphics.Color.WHITE
+            )
+            rippleColor = android.content.res.ColorStateList.valueOf(
+                android.graphics.Color.rgb(220, 231, 249)
+            )
+            cornerRadius = dp(12)
+            insetTop = 0
+            insetBottom = 0
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = dp(48)
+            setPadding(dp(1), dp(2), dp(1), dp(2))
+            contentDescription = description
+            setOnClickListener { action() }
+        }
+        parent.addView(button, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
+        ).apply {
+            setMargins(dp(1), 0, dp(1), 0)
+        })
+        return button
     }
 
     private fun dp(value: Int): Int =
@@ -573,12 +656,15 @@ class MainActivity : Activity() {
         strip.post {
             strip.getChildAt(currentTabIndex)?.let { toolbarScroll.smoothScrollTo(it.left, 0) }
         }
+        if (::tabOverviewButton.isInitialized) {
+            tabOverviewButton.text = "▢${tabs.size}\nタブ"
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView(view: WebView) {
         view.settings.apply {
-            userAgentString = if (windowsUA) buildProfileUserAgent()
+            userAgentString = if (desktopUaEnabled) buildProfileUserAgent()
                 else WebSettings.getDefaultUserAgent(this@MainActivity)
             javaScriptEnabled = javascriptEnabled
             textZoom = defaultTextZoom
@@ -618,6 +704,7 @@ class MainActivity : Activity() {
                 if (view == currentWebView) {
                     addressBar.setText(if (tabs.firstOrNull { it.webView == view }?.isNewTab == true) "" else url)
                     progressBar.visibility = View.VISIBLE
+                    updateNavigationButtons()
                 }
             }
 
@@ -626,6 +713,7 @@ class MainActivity : Activity() {
                 if (view == currentWebView) {
                     addressBar.setText(if (tabs.firstOrNull { it.webView == view }?.isNewTab == true) "" else url)
                     progressBar.visibility = View.GONE
+                    updateNavigationButtons()
                 }
                 if (javascriptEnabled) injectBrowserProperties(view)
                 if (tabs.firstOrNull { it.webView == view }?.isNewTab != true && !url.contains("winbrowser.local")) {
@@ -762,6 +850,7 @@ class MainActivity : Activity() {
         renderTabStrip()
         title = view.title ?: "WinBrowser"
         progressBar.visibility = View.GONE
+        updateNavigationButtons()
     }
 
     private fun updateTab(view: WebView, url: String?, titleText: String?) {
@@ -954,7 +1043,7 @@ class MainActivity : Activity() {
     private fun applySettings() {
         tabs.forEach { tab ->
             tab.webView.settings.apply {
-                userAgentString = if (windowsUA) buildProfileUserAgent()
+                userAgentString = if (desktopUaEnabled) buildProfileUserAgent()
                     else WebSettings.getDefaultUserAgent(this@MainActivity)
                 javaScriptEnabled = javascriptEnabled
                 useWideViewPort = desktopMode
@@ -983,7 +1072,7 @@ class MainActivity : Activity() {
     private fun saveSettings() {
         prefs.edit()
             .putBoolean("desktop", desktopMode)
-            .putBoolean("windows_ua", windowsUA)
+            .putBoolean("windows_ua", desktopUaEnabled)
             .putBoolean("javascript", javascriptEnabled)
             .putBoolean("cookies", cookiesEnabled)
             .putString("search_engine", searchEngine)
@@ -1045,11 +1134,16 @@ class MainActivity : Activity() {
     }
 
     private fun showUaDialog() {
-        val options = arrayOf("Windows版 Chrome", "Android標準 WebView")
+        val profileName = when (osProfile) {
+            "macos" -> "macOS"
+            "linux" -> "Linux"
+            else -> "Windows"
+        }
+        val options = arrayOf("選択中OSのデスクトップUA ($profileName)", "Android標準 WebView")
         AlertDialog.Builder(this)
-            .setTitle("User-Agent切り替え")
-            .setSingleChoiceItems(options, if (windowsUA) 0 else 1) { dialog, which ->
-                windowsUA = which == 0
+            .setTitle("User-Agent / OS偽装")
+            .setSingleChoiceItems(options, if (desktopUaEnabled) 0 else 1) { dialog, which ->
+                desktopUaEnabled = which == 0
                 saveSettings()
                 applySettings()
                 currentWebView?.reload()
@@ -1294,11 +1388,13 @@ class MainActivity : Activity() {
     }
 
     private fun showBrowserSettingsMenu() {
+        val osName = OS_PROFILE_NAMES[OS_PROFILE_IDS.indexOf(osProfile).coerceAtLeast(0)]
         val items = arrayOf(
             "PC表示: " + if (desktopMode) "オン" else "オフ",
             "User-Agentを切り替え",
             "JavaScript: " + if (javascriptEnabled) "オン" else "オフ",
-            "検索エンジン: ${searchEngineName()}"
+            "検索エンジン: ${searchEngineName()}",
+            "OS偽装: $osName"
         )
         AlertDialog.Builder(this)
             .setTitle("表示・ブラウザ設定")
@@ -1320,6 +1416,7 @@ class MainActivity : Activity() {
                         toast("JavaScript: " + if (javascriptEnabled) "ON" else "OFF")
                     }
                     3 -> showSearchEngineDialog()
+                    4 -> showOsProfileDialog()
                 }
             }
             .setNegativeButton("閉じる", null)
@@ -1343,7 +1440,7 @@ class MainActivity : Activity() {
                 setOnClickListener { dialog.dismiss(); action() }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
         }
-        addSettingButton("OSプロファイル: $osName") { showOsProfileDialog() }
+        addSettingButton("OS偽装: $osName") { showOsProfileDialog() }
         addSettingButton("ハードウェア: $hardwareName") { showHardwarePresetDialog() }
         addSettingButton("カスタム値を入力") { showCustomHardwareDialog() }
         controls.addView(android.widget.Switch(this).apply {
@@ -1362,14 +1459,15 @@ class MainActivity : Activity() {
     private fun showOsProfileDialog() {
         val selected = OS_PROFILE_IDS.indexOf(osProfile).coerceAtLeast(0)
         AlertDialog.Builder(this)
-            .setTitle("OSプロファイル")
+            .setTitle("OS偽装プロファイル")
             .setSingleChoiceItems(OS_PROFILE_NAMES.toTypedArray(), selected) { dialog, which ->
                 osProfile = OS_PROFILE_IDS[which]
+                desktopUaEnabled = true
                 saveSettings()
                 applySettings()
                 tabs.forEach { it.webView.reload() }
                 dialog.dismiss()
-                toast("OSプロファイル: ${OS_PROFILE_NAMES[which]}")
+                toast("OS偽装を適用: ${OS_PROFILE_NAMES[which]} (User-Agent / navigator.platform)")
             }
             .setNegativeButton("キャンセル", null)
             .show()
@@ -1532,12 +1630,32 @@ class MainActivity : Activity() {
                     11 -> confirmCloseAllTabs()
                     12 -> AlertDialog.Builder(this)
                         .setTitle("WinBrowserについて")
-                        .setMessage("WinBrowser\n開発者: mikan3nd\nパッケージ: com.mikan3nd.winbrowser")
+                        .setMessage(
+                            "WinBrowser\n開発者: mikan3nd\n" +
+                                "パッケージ: com.mikan3nd.winbrowser\n\n" +
+                                "UIコンポーネント: Material Components for Android 1.12.0\n" +
+                                "ライセンス: Apache License 2.0"
+                        )
+                        .setNeutralButton("OSSライセンス") { _, _ -> showThirdPartyLicense() }
                         .setPositiveButton("閉じる", null)
                         .show()
                 }
             }
             .setNegativeButton("閉じる", null)
+            .show()
+    }
+
+    private fun showThirdPartyLicense() {
+        val licenseText = resources.openRawResource(R.raw.material_components_license)
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val text = "Material Components for Android 1.12.0\n" +
+            "Credit: Material Components for Android project and contributors\n" +
+            "https://github.com/material-components/material-components-android\n\n" +
+            licenseText
+        AlertDialog.Builder(this)
+            .setTitle("OSSライセンス")
+            .setMessage(text)
+            .setPositiveButton("閉じる", null)
             .show()
     }
 
@@ -1599,7 +1717,9 @@ class MainActivity : Activity() {
     private fun toggleFullscreen() {
         fullscreen = !fullscreen
         addressRow.visibility = if (fullscreen) View.GONE else View.VISIBLE
-        toolbarScroll.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        val compactPhone = resources.configuration.screenWidthDp < 600
+        toolbarScroll.visibility = if (fullscreen || compactPhone) View.GONE else View.VISIBLE
+        bottomBar.visibility = if (fullscreen) View.GONE else View.VISIBLE
         settingsScroll.visibility = View.GONE
         progressBar.visibility = if (fullscreen) View.GONE else View.VISIBLE
         applyFullscreenSystemUi(fullscreen)
@@ -1693,9 +1813,7 @@ class MainActivity : Activity() {
         if (fullscreenView != null) { hideVideoFullscreen(); return }
         if (fullscreen) {
             fullscreen = false
-            addressRow.visibility = View.VISIBLE
-            toolbarScroll.visibility = View.VISIBLE
-            settingsScroll.visibility = View.GONE
+            updateLayoutForOrientation(resources.configuration.orientation)
             progressBar.visibility = View.GONE
             applyFullscreenSystemUi(false)
             return
