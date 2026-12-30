@@ -675,6 +675,9 @@ class MainActivity : Activity() {
         if (::tabOverviewButton.isInitialized) {
             tabOverviewButton.text = "▢${tabs.size}\nタブ"
         }
+        if (::addressRow.isInitialized && addressRow.childCount > 6) {
+            (addressRow.getChildAt(6) as? MaterialButton)?.text = tabs.size.toString()
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
