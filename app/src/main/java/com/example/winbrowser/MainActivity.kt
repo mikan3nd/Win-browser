@@ -224,11 +224,16 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(5), dp(5), dp(5), dp(5))
             setBackgroundColor(android.graphics.Color.WHITE)
-            addView(addressBar, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+            addChromeAction(this, "⌂", "ホーム") { currentWebView?.loadUrl(HOME_URL) }
+            addChromeAction(this, "‹", "戻る") { currentWebView?.let { if (it.canGoBack()) it.goBack() } }
+            addChromeAction(this, "›", "進む") { currentWebView?.let { if (it.canGoForward()) it.goForward() } }
+            addView(addressBar, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
                 setMargins(dp(3), 0, dp(3), 0)
             })
-            addButton(this, "↻") { currentWebView?.reload() }
-            addButton(this, "★") { addBookmark() }
+            addChromeAction(this, "★", "ブックマーク") { addBookmark() }
+            addChromeAction(this, "↻", "再読み込み") { currentWebView?.reload() }
+            addChromeAction(this, tabs.size.toString(), "タブ一覧") { showTabsDialog() }
+            addChromeAction(this, "⋮", "メニュー") { showMenu() }
             elevation = dp(2).toFloat()
         }
 
@@ -329,7 +334,7 @@ class MainActivity : Activity() {
         val compactPhone = resources.configuration.screenWidthDp < 600
         addressRow.visibility = if (fullscreen) View.GONE else View.VISIBLE
         toolbarScroll.visibility = if (fullscreen || compactPhone) View.GONE else View.VISIBLE
-        bottomBar.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        bottomBar.visibility = if (fullscreen || compactPhone) View.GONE else View.VISIBLE
         settingsScroll.visibility = View.GONE
         toolbarScroll.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(if (landscape) 36 else 42)
@@ -387,6 +392,17 @@ class MainActivity : Activity() {
         ))
     }
 
+    private fun addChromeAction(parent: LinearLayout, symbol: String, description: String, action: () -> Unit) {
+        val button = MaterialButton(this).apply {
+            text = symbol; textSize = 18f; isAllCaps = false; minWidth = 0; minimumWidth = 0
+            insetTop = 0; insetBottom = 0; setPadding(0, 0, 0, 0); cornerRadius = dp(20)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
+            rippleColor = android.content.res.ColorStateList.valueOf(android.graphics.Color.rgb(232, 234, 237))
+            setTextColor(android.graphics.Color.rgb(60, 64, 67)); contentDescription = description
+            setOnClickListener { action() }
+        }
+        parent.addView(button, LinearLayout.LayoutParams(dp(32), dp(42)))
+    }
     private fun addBottomAction(
         parent: LinearLayout,
         label: String,
@@ -901,16 +917,53 @@ class MainActivity : Activity() {
 
     private fun showTabsDialog() {
         if (tabs.isEmpty()) return
-        val labels = tabs.mapIndexed { i, tab -> (i + 1).toString() + ". " + tab.title }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("タブ (" + tabs.size + ")")
-            .setItems(labels) { _, which -> switchToTab(which) }
-            .setPositiveButton("新しいタブ") { _, _ -> openNewTab(NEW_TAB_URL) }
-            .setNeutralButton("現在のタブを閉じる") { _, _ -> closeCurrentTab() }
-            .setNegativeButton("閉じる", null)
-            .show()
+        var dialogRef: android.app.AlertDialog? = null
+        val scroll = android.widget.ScrollView(this)
+        val grid = android.widget.GridLayout(this).apply {
+            columnCount = 2
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        tabs.forEachIndexed { index, tab ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(12))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (index == currentTabIndex) android.graphics.Color.rgb(232, 240, 254) else android.graphics.Color.rgb(241, 243, 244))
+                    cornerRadius = dp(18).toFloat()
+                    setStroke(dp(if (index == currentTabIndex) 2 else 1), if (index == currentTabIndex) android.graphics.Color.rgb(66, 133, 244) else android.graphics.Color.rgb(224, 227, 231))
+                }
+                val header = LinearLayout(this@MainActivity).apply { gravity = Gravity.CENTER_VERTICAL }
+                val title = android.widget.TextView(this@MainActivity).apply {
+                    text = tab.title.takeIf { it.isNotBlank() } ?: "新しいタブ"
+                    textSize = 13f; setTextColor(android.graphics.Color.rgb(32, 33, 36))
+                    maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                    layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+                }
+                val close = android.widget.TextView(this@MainActivity).apply {
+                    text = "×"; textSize = 24f; gravity = Gravity.CENTER
+                    setTextColor(android.graphics.Color.rgb(95, 99, 104))
+                    setOnClickListener { currentTabIndex = index; closeCurrentTab(); dialogRef?.dismiss() }
+                }
+                header.addView(title); header.addView(close, LinearLayout.LayoutParams(dp(30), dp(42)))
+                addView(header)
+                addView(android.widget.TextView(this@MainActivity).apply {
+                    text = if (tab.isNewTab) "新しいタブ" else (tab.webView.url ?: tab.url)
+                    textSize = 10f; setTextColor(android.graphics.Color.rgb(95, 99, 104))
+                    maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                setOnClickListener { switchToTab(index); dialogRef?.dismiss() }
+            }
+            grid.addView(card, android.widget.GridLayout.LayoutParams().apply {
+                width = 0; height = dp(112); columnSpec = android.widget.GridLayout.spec(index % 2, 1f)
+                setMargins(dp(5), dp(5), dp(5), dp(5))
+            })
+        }
+        val add = MaterialButton(this).apply { text = "＋  新しいタブ"; isAllCaps = false; setOnClickListener { dialogRef?.dismiss(); openNewTab(NEW_TAB_URL) } }
+        grid.addView(add, android.widget.GridLayout.LayoutParams().apply { width = ViewGroup.LayoutParams.MATCH_PARENT; columnSpec = android.widget.GridLayout.spec(0, 2); setMargins(dp(5), dp(8), dp(5), dp(5)) })
+        scroll.addView(grid)
+        dialogRef = AlertDialog.Builder(this).setTitle("タブ (${tabs.size})").setView(scroll).setNegativeButton("閉じる", null).setNeutralButton("すべて閉じる") { _, _ -> confirmCloseAllTabs() }.create()
+        dialogRef?.show()
     }
-
     private fun closeCurrentTab() {
         if (tabs.isEmpty()) return
         val currentIndex = currentTabIndex.coerceIn(0, tabs.lastIndex)
@@ -1606,45 +1659,45 @@ class MainActivity : Activity() {
     }
 
     private fun showMenu() {
-        val items = arrayOf(
-            "新しいタブ", "タブ一覧 (${tabs.size})", "最近閉じたタブ",
-            "ブックマーク", "閲覧履歴", "ページ操作", "表示・ブラウザ設定",
-            "OS・デバイスプロファイル", "プライバシーとデータ", "ダウンロード一覧", "ホームページ",
-            "すべてのタブを閉じる", "WinBrowserについて"
-        )
-        AlertDialog.Builder(this)
-            .setTitle("WinBrowser")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> openNewTab(NEW_TAB_URL)
-                    1 -> showTabsDialog()
-                    2 -> showRecentlyClosedTabs()
-                    3 -> showBookmarks()
-                    4 -> showHistory()
-                    5 -> showPageActionsMenu()
-                    6 -> showBrowserSettingsMenu()
-                    7 -> showDeviceSettingsDialog()
-                    8 -> showPrivacyMenu()
-                    9 -> openDownloads()
-                    10 -> currentWebView?.loadUrl(HOME_URL)
-                    11 -> confirmCloseAllTabs()
-                    12 -> AlertDialog.Builder(this)
-                        .setTitle("WinBrowserについて")
-                        .setMessage(
-                            "WinBrowser\n開発者: mikan3nd\n" +
-                                "パッケージ: com.mikan3nd.winbrowser\n\n" +
-                                "UIコンポーネント: Material Components for Android 1.12.0\n" +
-                                "ライセンス: Apache License 2.0"
-                        )
-                        .setNeutralButton("OSSライセンス") { _, _ -> showThirdPartyLicense() }
-                        .setPositiveButton("閉じる", null)
-                        .show()
-                }
+        val scroll = android.widget.ScrollView(this)
+        val menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), dp(6), dp(6), dp(6)); setBackgroundColor(android.graphics.Color.WHITE) }
+        fun item(label: String, symbol: String, action: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), 0, dp(14), 0); minimumHeight = dp(52); isClickable = true; isFocusable = true
+                val icon = android.widget.TextView(this@MainActivity).apply { text = symbol; textSize = 21f; gravity = Gravity.CENTER; setTextColor(android.graphics.Color.rgb(95, 99, 104)) }
+                val labelView = android.widget.TextView(this@MainActivity).apply { text = label; textSize = 15f; setTextColor(android.graphics.Color.rgb(32, 33, 36)); setPadding(dp(18), 0, 0, 0) }
+                addView(icon, LinearLayout.LayoutParams(dp(30), dp(48))); addView(labelView, LinearLayout.LayoutParams(0, dp(48), 1f))
+                setOnClickListener { action() }
             }
-            .setNegativeButton("閉じる", null)
-            .show()
+            menu.addView(row)
+        }
+        fun separator() { menu.addView(View(this).apply { setBackgroundColor(android.graphics.Color.rgb(232, 234, 237)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { setMargins(dp(12), dp(5), dp(12), dp(5)) }) }
+        item("新しいタブ", "＋") { openNewTab(NEW_TAB_URL) }
+        item("新しいシークレットタブ（未対応）", "◉") { toast("シークレットモードは未対応です") }
+        separator()
+        item("履歴", "◷") { showHistory() }
+        item("閲覧履歴データを削除", "▤") { clearBrowsingHistory() }
+        item("サイトの設定", "⚙") { showBrowserSettingsMenu() }
+        separator()
+        item("ダウンロード", "↓") { openDownloads() }
+        item("ブックマーク", "★") { showBookmarks() }
+        item("最近使ったタブ", "▣") { showTabsDialog() }
+        separator()
+        item("共有…", "↗") { sharePage() }
+        item("ページ内検索", "⌕") { showFindDialog() }
+        item("翻訳…", "文") { toast("翻訳はWebページ側の機能をご利用ください") }
+        item("表示・ブラウザ設定", "⚙") { showBrowserSettingsMenu() }
+        item("OS・デバイスプロファイル", "▦") { showDeviceSettingsDialog() }
+        item("プライバシーとデータ", "◈") { showPrivacyMenu() }
+        separator()
+        item("WinBrowserについて", "ⓘ") { AlertDialog.Builder(this).setTitle("WinBrowserについて").setMessage("WinBrowser\\n開発者: mikan3nd\\nパッケージ: com.mikan3nd.winbrowser\\n\\nUIコンポーネント: Material Components for Android 1.12.0\\nライセンス: Apache License 2.0").setNeutralButton("OSSライセンス") { _, _ -> showThirdPartyLicense() }.setPositiveButton("閉じる", null).show() }
+        scroll.addView(menu)
+        val popup = android.widget.PopupWindow(scroll, minOf(resources.displayMetrics.widthPixels - dp(24), dp(360)), minOf(resources.displayMetrics.heightPixels - dp(120), dp(620)), true).apply {
+            elevation = dp(12).toFloat(); setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply { setColor(android.graphics.Color.WHITE); cornerRadius = dp(20).toFloat() }); isOutsideTouchable = true
+        }
+        popup.showAtLocation(root, Gravity.TOP or Gravity.END, dp(12), root.paddingTop + dp(8))
     }
-
     private fun showThirdPartyLicense() {
         val licenseText = resources.openRawResource(R.raw.material_components_license)
             .bufferedReader(Charsets.UTF_8).use { it.readText() }
