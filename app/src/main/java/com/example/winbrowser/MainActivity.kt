@@ -56,14 +56,12 @@ class MainActivity : Activity() {
         private const val MAX_RECENTLY_CLOSED_TABS = 10
         private val SEARCH_ENGINES = listOf("Google", "Bing", "DuckDuckGo", "Yahoo! JAPAN")
         private val SEARCH_ENGINE_IDS = listOf("google", "bing", "duckduckgo", "yahoo")
-        private val OS_PROFILE_IDS = listOf("windows", "macos", "linux")
-        private val OS_PROFILE_NAMES = listOf("Windows (x64)", "macOS (Apple Silicon / Intel)", "Linux (x86_64)")
-        private val HARDWARE_PRESET_IDS = listOf("desktop", "gaming", "macbook", "server", "custom")
+        private val OS_PROFILE_IDS = listOf("windows")
+        private val OS_PROFILE_NAMES = listOf("Windows (x64)")
+        private val HARDWARE_PRESET_IDS = listOf("desktop", "gaming", "custom")
         private val HARDWARE_PRESET_NAMES = listOf(
             "標準デスクトップ (8コア / 16GB / Intel Iris Xe)",
             "ハイエンドゲーミングPC (16コア / 32GB / NVIDIA GeForce RTX 4090)",
-            "MacBook Pro (12コア / 32GB / Apple M3 Pro)",
-            "Linux サーバー機 (64コア / 128GB / NVIDIA A100)",
             "カスタム"
         )
     }
@@ -357,26 +355,24 @@ class MainActivity : Activity() {
     }
 
     private fun addButton(parent: LinearLayout, label: String, action: () -> Unit) {
-        val button = Button(this).apply {
-            text = label
-            textSize = if (label.length > 3) 10f else 17f
-            isAllCaps = false
-            minWidth = dp(40)
-            minimumWidth = dp(40)
-            minHeight = dp(38)
-            setPadding(dp(3), 0, dp(3), 0)
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            setTextColor(android.graphics.Color.rgb(48, 63, 86))
-            val buttonShape = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.rgb(239, 243, 250))
-                cornerRadius = dp(13).toFloat()
+        val button = MaterialButton(this).apply {
+            text = when (label) {
+                "UA切替" -> "▣"
+                "JS切替" -> "⚙"
+                "全画面" -> "⛶"
+                "検索" -> "⌕"
+                "共有" -> "↗"
+                else -> label
             }
-            background = android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(android.graphics.Color.rgb(213, 226, 249)),
-                buttonShape,
-                null
-            )
+            textSize = 19f
+            isAllCaps = false
+            minWidth = dp(40); minimumWidth = dp(40); minHeight = dp(40)
+            insetTop = 0; insetBottom = 0; setPadding(0, 0, 0, 0)
+            gravity = Gravity.CENTER; includeFontPadding = false
+            setTextColor(android.graphics.Color.rgb(48, 63, 86))
+            cornerRadius = dp(18)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.rgb(239, 243, 250))
+            rippleColor = android.content.res.ColorStateList.valueOf(android.graphics.Color.rgb(213, 226, 249))
             contentDescription = when (label) {
                 "‹" -> "戻る"
                 "›" -> "進む"
@@ -392,6 +388,8 @@ class MainActivity : Activity() {
         ))
     }
 
+    private fun roundedSurface(color: Int, radiusDp: Int): android.graphics.drawable.Drawable =
+        android.graphics.drawable.GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
     private fun addChromeAction(parent: LinearLayout, symbol: String, description: String, action: () -> Unit) {
         val button = MaterialButton(this).apply {
             text = symbol; textSize = 18f; isAllCaps = false; minWidth = 0; minimumWidth = 0
@@ -411,10 +409,10 @@ class MainActivity : Activity() {
         action: () -> Unit
     ): MaterialButton {
         val button = MaterialButton(this).apply {
-            text = "$symbol\n$label"
-            textSize = 10f
+            text = symbol
+            textSize = 21f
             isAllCaps = false
-            maxLines = 2
+            maxLines = 1
             includeFontPadding = false
             gravity = Gravity.CENTER
             setTextColor(android.graphics.Color.rgb(52, 64, 82))
@@ -424,13 +422,13 @@ class MainActivity : Activity() {
             rippleColor = android.content.res.ColorStateList.valueOf(
                 android.graphics.Color.rgb(220, 231, 249)
             )
-            cornerRadius = dp(12)
+            cornerRadius = dp(20)
             insetTop = 0
             insetBottom = 0
             minWidth = 0
             minimumWidth = 0
             minHeight = dp(48)
-            setPadding(dp(1), dp(2), dp(1), dp(2))
+            setPadding(0, 0, 0, 0)
             contentDescription = description
             setOnClickListener { action() }
         }
@@ -1480,55 +1478,53 @@ class MainActivity : Activity() {
     }
 
     private fun showDeviceSettingsDialog() {
-        val osName = OS_PROFILE_NAMES[OS_PROFILE_IDS.indexOf(osProfile).coerceAtLeast(0)]
         val hardwareName = if (hardwarePreset == "custom") {
             "カスタム (${hardwareCpuCores}コア / ${hardwareRamGb}GB / $hardwareGpuName)"
         } else HARDWARE_PRESET_NAMES[HARDWARE_PRESET_IDS.indexOf(hardwarePreset).coerceAtLeast(0)]
         lateinit var dialog: AlertDialog
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(4), dp(16), dp(4))
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        fun addProfileAction(icon: String, description: String, detail: String, action: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(4), dp(12), dp(4))
+                background = roundedSurface(android.graphics.Color.rgb(245, 247, 250), 16)
+                val button = MaterialButton(this@MainActivity).apply {
+                    text = icon; textSize = 20f; isAllCaps = false
+                    minWidth = 0; minimumWidth = 0; minHeight = 0; insetTop = 0; insetBottom = 0
+                    setPadding(0, 0, 0, 0); cornerRadius = dp(22)
+                    backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.rgb(232, 238, 247))
+                    rippleColor = android.content.res.ColorStateList.valueOf(android.graphics.Color.rgb(210, 222, 240))
+                    setTextColor(android.graphics.Color.rgb(45, 65, 92)); contentDescription = description
+                    setOnClickListener { dialog.dismiss(); action() }
+                }
+                addView(button, LinearLayout.LayoutParams(dp(44), dp(44)))
+                addView(android.widget.TextView(this@MainActivity).apply {
+                    text = detail; textSize = 13f; setTextColor(android.graphics.Color.rgb(45, 50, 58))
+                    maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(12), 0, 0, 0)
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            controls.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)).apply { bottomMargin = dp(10) })
         }
-        fun addSettingButton(label: String, action: () -> Unit) {
-            controls.addView(Button(this).apply {
-                text = label
-                isAllCaps = false
-                setOnClickListener { dialog.dismiss(); action() }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+        addProfileAction("▣", "Windows x64 OS偽装", "OS偽装: Windows (x64)") {
+            osProfile = "windows"; desktopUaEnabled = true; saveSettings(); applySettings(); tabs.forEach { it.webView.reload() }
+            toast("Windows (x64) プロファイルを適用しました")
         }
-        addSettingButton("OS偽装: $osName") { showOsProfileDialog() }
-        addSettingButton("ハードウェア: $hardwareName") { showHardwarePresetDialog() }
-        addSettingButton("カスタム値を入力") { showCustomHardwareDialog() }
-        controls.addView(android.widget.Switch(this).apply {
-            text = "バックグラウンド再生"
-            isChecked = backgroundPlaybackEnabled
-            setOnCheckedChangeListener { _, checked -> setBackgroundPlaybackEnabled(checked) }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
-        dialog = AlertDialog.Builder(this)
-            .setTitle("OS・デバイスプロファイル")
-            .setView(controls)
-            .setNegativeButton("閉じる", null)
-            .create()
+        addProfileAction("▤", "ハードウェア設定", "ハードウェア: $hardwareName") { showHardwarePresetDialog() }
+        addProfileAction("✎", "カスタム値を入力", "CPU・RAM・GPUをカスタマイズ") { showCustomHardwareDialog() }
+        val playback = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(8), 0)
+            addView(android.widget.TextView(this@MainActivity).apply { text = "バックグラウンド再生"; textSize = 14f; setTextColor(android.graphics.Color.rgb(45, 50, 58)) }, LinearLayout.LayoutParams(0, dp(48), 1f))
+            addView(android.widget.Switch(this@MainActivity).apply { isChecked = backgroundPlaybackEnabled; setOnCheckedChangeListener { _, checked -> setBackgroundPlaybackEnabled(checked) } })
+        }
+        controls.addView(playback, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+        dialog = AlertDialog.Builder(this).setTitle("OS・デバイスプロファイル").setView(controls).setNegativeButton("閉じる", null).create()
         dialog.show()
     }
-
     private fun showOsProfileDialog() {
-        val selected = OS_PROFILE_IDS.indexOf(osProfile).coerceAtLeast(0)
-        AlertDialog.Builder(this)
-            .setTitle("OS偽装プロファイル")
-            .setSingleChoiceItems(OS_PROFILE_NAMES.toTypedArray(), selected) { dialog, which ->
-                osProfile = OS_PROFILE_IDS[which]
-                desktopUaEnabled = true
-                saveSettings()
-                applySettings()
-                tabs.forEach { it.webView.reload() }
-                dialog.dismiss()
-                toast("OS偽装を適用: ${OS_PROFILE_NAMES[which]} (User-Agent / navigator.platform)")
-            }
-            .setNegativeButton("キャンセル", null)
-            .show()
+        osProfile = "windows"; desktopUaEnabled = true; saveSettings(); applySettings()
+        tabs.forEach { it.webView.reload() }
+        toast("OS偽装は Windows (x64) に固定されています")
     }
-
     private fun showHardwarePresetDialog() {
         val selected = HARDWARE_PRESET_IDS.indexOf(hardwarePreset).coerceAtLeast(0)
         AlertDialog.Builder(this)
@@ -1539,12 +1535,7 @@ class MainActivity : Activity() {
                     dialog.dismiss()
                     showCustomHardwareDialog()
                 } else {
-                    val preset = when (id) {
-                        "gaming" -> HardwarePreset(16, 32, "NVIDIA GeForce RTX 4090")
-                        "macbook" -> HardwarePreset(12, 32, "Apple M3 Pro")
-                        "server" -> HardwarePreset(64, 128, "NVIDIA A100")
-                        else -> HardwarePreset(8, 16, "Intel Iris Xe")
-                    }
+                    val preset = if (id == "gaming") HardwarePreset(16, 32, "NVIDIA GeForce RTX 4090") else HardwarePreset(8, 16, "Intel Iris Xe")
                     hardwarePreset = id
                     hardwareCpuCores = preset.cpuCores
                     hardwareRamGb = preset.ramGb
